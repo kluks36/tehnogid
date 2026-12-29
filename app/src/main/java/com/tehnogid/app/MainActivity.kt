@@ -17,9 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,23 +75,7 @@ private fun Modifier.glass(dark: Boolean, active: Boolean = false): Modifier {
 @Composable
 private fun Wallpaper(dark: Boolean) {
     val base = if (dark) Color(0xFF0D191E) else Color(0xFFE2ECEE)
-    val line = if (dark) Color(0xFF82DCCF) else Color(0xFF1F696C)
-    Canvas(Modifier.fillMaxSize().background(base)) {
-        val w = size.width
-        val h = size.height
-        // Crisp contour lines stay visible through the translucent controls.
-        repeat(30) { i ->
-            val t = i / 29f
-            val path = Path().apply {
-                moveTo(-w * .1f, h * (.63f + t * .46f))
-                cubicTo(w * .44f, h * (.82f + t * .34f),
-                    w * .68f, h * (.08f + t * .72f),
-                    w * 1.12f, h * (.34f + t * .56f))
-            }
-            drawPath(path, line.copy(alpha = if (i % 7 == 0) .24f else .115f),
-                style = Stroke(width = .8.dp.toPx()))
-        }
-    }
+    Box(Modifier.fillMaxSize().background(base))
 }
 
 @Composable
