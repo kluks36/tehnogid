@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -81,11 +83,17 @@ private val examples = listOf(
     )
 )
 
+private val LocalStyle = compositionLocalOf { 0 }
+private val styleNames = listOf("Стекло", "Китайские акценты", "Традиционный Китай", "Китайский киберпанк")
+
+@Composable
 private fun Modifier.glass(
     dark: Boolean,
     active: Boolean = false
 ): Modifier {
-    val shape = RoundedCornerShape(30.dp)
+    val style = LocalStyle.current
+    val tint = when(style) { 1 -> Color(0xFFBD5144); 2 -> Color(0xFFD5A64B); 3 -> Color(0xFF26E6F2); else -> Color.White }
+    val shape = RoundedCornerShape(if (style == 3) 14.dp else 30.dp)
 
     val opacity = when {
         dark && active -> 0.22f
@@ -97,7 +105,7 @@ private fun Modifier.glass(
     return this
         .clip(shape)
         .background(
-            Color.White.copy(alpha = opacity)
+            tint.copy(alpha = opacity)
         )
         .background(
             Brush.verticalGradient(
@@ -112,7 +120,7 @@ private fun Modifier.glass(
             1.dp,
             Brush.linearGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.85f),
+                    tint.copy(alpha = 0.85f),
                     Color.White.copy(alpha = 0.12f),
                     Color.White.copy(alpha = 0.45f)
                 )
@@ -124,9 +132,12 @@ private fun Modifier.glass(
 @Composable
 fun TechnoGidApp() {
 
-    val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("appearance", 0) }
+    var style by remember { mutableIntStateOf(prefs.getInt("style", 0).coerceIn(0, 3)) }
+    val dark = isSystemInDarkTheme() || style >= 2
 
-    val background = if (dark) {
+    val background = if (style == 2) Color(0xFF321917) else if (style == 3) Color(0xFF090F23) else if (dark) {
         Color(0xFF101214)
     } else {
         Color(0xFFE9EDF2)
@@ -138,7 +149,7 @@ fun TechnoGidApp() {
         Color(0xFF18212C)
     }
 
-    val accent = if (dark) {
+    val accent = if (style == 1) { if (dark) Color(0xFFFFA89A) else Color(0xFFA12C26) } else if (style == 2) Color(0xFFFFD17A) else if (style == 3) Color(0xFF55F4FF) else if (dark) {
         Color(0xFF9AC6FF)
     } else {
         Color(0xFF1764C0)
@@ -254,7 +265,8 @@ fun TechnoGidApp() {
         }
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides ink
+            LocalContentColor provides ink,
+            LocalStyle provides style
         ) {
             Column(
                 modifier = Modifier
@@ -290,6 +302,22 @@ fun TechnoGidApp() {
                     }
                 }
 
+                if (style != 0) {
+                    Canvas(Modifier.fillMaxWidth().height(if (style == 1) 32.dp else 78.dp)) {
+                        val w = size.width; val h = size.height
+                        if (style == 3) {
+                            for (i in 0..12) {
+                                val x = i * w / 13f; val top = h * (0.12f + (i % 4) * 0.12f)
+                                drawRect(accent.copy(alpha = 0.15f), Offset(x, top), androidx.compose.ui.geometry.Size(w / 18f, h - top))
+                                drawLine(Color(0xFFFF4BCB), Offset(x, top), Offset(x + w / 18f, top), 2.dp.toPx())
+                            }
+                        }
+                        val roof = Path().apply { moveTo(w * .12f, h * .72f); quadraticBezierTo(w * .30f, h * .78f, w * .50f, h * .22f); quadraticBezierTo(w * .70f, h * .78f, w * .88f, h * .72f) }
+                        drawPath(roof, accent, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                        drawLine(accent, Offset(w * .25f, h * .82f), Offset(w * .75f, h * .82f), 2.dp.toPx())
+                        if (style != 3) for (x in listOf(w * .18f, w * .82f)) drawCircle(Color(0xFFE34D42), h * .10f, Offset(x, h * .90f))
+                    }
+                }
                 key(tab) {
                     Column(
                         modifier = Modifier
@@ -545,7 +573,16 @@ fun TechnoGidApp() {
                     Text("Настройки")
                 },
                 text = {
-                    Column {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Оформление", fontWeight = FontWeight.Bold)
+                        styleNames.forEachIndexed { index, name ->
+                            Row(Modifier.fillMaxWidth().clickable { style = index; prefs.edit().putInt("style", index).apply() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = style == index, onClick = { style = index; prefs.edit().putInt("style", index).apply() })
+                                Text(name, Modifier.weight(1f))
+                                Box(Modifier.size(32.dp, 22.dp).background(listOf(Color(0xFFBFCFE1), Color(0xFFBD5144), Color(0xFFD5A64B), Color(0xFF26E6F2))[index], RoundedCornerShape(6.dp)))
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         Text(
                             "Введи пароль APP_ACCESS_TOKEN из Cloudflare."
                         )
@@ -567,7 +604,7 @@ fun TechnoGidApp() {
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = draft.isNotBlank(),
+                        enabled = true,
                         onClick = {
                             if (token != draft.trim()) {
                                 cache.clear()
@@ -576,7 +613,7 @@ fun TechnoGidApp() {
                             token = draft.trim()
                             settings = false
 
-                            if (resumeTab >= 0) {
+                            if (resumeTab >= 0 && token.isNotBlank()) {
                                 send(resumeTab)
                             }
 
