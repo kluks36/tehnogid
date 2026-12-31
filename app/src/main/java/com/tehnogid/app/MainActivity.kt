@@ -92,7 +92,7 @@ private fun Modifier.glass(
     active: Boolean = false
 ): Modifier {
     val style = LocalStyle.current
-    val tint = when(style) { 1 -> Color(0xFFBD5144); 2 -> Color(0xFFD5A64B); 3 -> Color(0xFF26E6F2); else -> Color.White }
+    val tint = when(style) { 1 -> Color(0xFFE8C17B); 2 -> Color(0xFFD5A64B); 3 -> Color(0xFFFF514B); else -> Color.White }
     val shape = RoundedCornerShape(if (style == 3) 14.dp else 30.dp)
 
     val opacity = when {
@@ -135,7 +135,7 @@ fun TechnoGidApp() {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("appearance", 0) }
     var style by remember { mutableIntStateOf(prefs.getInt("style", 0).coerceIn(0, 3)) }
-    val dark = isSystemInDarkTheme() || style >= 2
+    val dark = isSystemInDarkTheme() || style != 0
 
     val background = if (style == 2) Color(0xFF321917) else if (style == 3) Color(0xFF090F23) else if (dark) {
         Color(0xFF101214)
@@ -149,7 +149,7 @@ fun TechnoGidApp() {
         Color(0xFF18212C)
     }
 
-    val accent = if (style == 1) { if (dark) Color(0xFFFFA89A) else Color(0xFFA12C26) } else if (style == 2) Color(0xFFFFD17A) else if (style == 3) Color(0xFF55F4FF) else if (dark) {
+    val accent = if (style == 1) { Color(0xFFE8C17B) } else if (style == 2) Color(0xFFFFD17A) else if (style == 3) Color(0xFFFF514B) else if (dark) {
         Color(0xFF9AC6FF)
     } else {
         Color(0xFF1764C0)
@@ -271,7 +271,7 @@ fun TechnoGidApp() {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(background)
+                    .background(if (style == 0) Brush.verticalGradient(listOf(background, background)) else Brush.verticalGradient(when(style) { 1 -> listOf(Color(0xFF111316), Color(0xFF292B30), Color(0xFF101114)); 2 -> listOf(Color(0xFF180505), Color(0xFF500D0A), Color(0xFF160505)); else -> listOf(Color(0xFF080F1C), Color(0xFF25202D), Color(0xFF080F1C)) }))
                     .safeDrawingPadding()
                     .imePadding()
                     .padding(horizontal = 16.dp)
@@ -332,12 +332,14 @@ fun TechnoGidApp() {
 
                         Text(
                             text = when (tab) {
-                                0 -> "Поиск техники"
+                                0 -> if (style == 0) "Поиск техники" else "Найди любую технику"
                                 1 -> "ИИ-помощник"
                                 2 -> "Фишки и секреты"
                                 else -> "Сравнение"
                             },
-                            fontSize = 23.sp,
+                            fontSize = if (style == 0) 23.sp else 28.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = if (style == 0) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center,
                             fontWeight = FontWeight.SemiBold
                         )
 
@@ -415,6 +417,12 @@ fun TechnoGidApp() {
                             }
                         }
 
+                        if (style != 0) {
+                            Box(Modifier.fillMaxWidth().height(52.dp).glass(dark, true).clickable(enabled = questions[tab].isNotBlank() && !loading[tab]) { send(tab) }, contentAlignment = Alignment.Center) {
+                                Text(if (tab == 0) "Найти технику  →" else "Отправить  →", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
                         if (
                             loading[tab] &&
                             answers[tab].isEmpty()
@@ -462,7 +470,7 @@ fun TechnoGidApp() {
                         }
 
                         if (
-                            !loading[tab] &&
+                            style == 0 && !loading[tab] &&
                             questions[tab].isBlank()
                         ) {
 
