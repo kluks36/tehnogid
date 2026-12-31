@@ -1,0 +1,23 @@
+name: Publish v2.1
+on:
+  push:
+    branches: [feature/theme-settings]
+    paths: [.github/workflows/release-v2.1.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download 52945586752 -n TehnoGid-APK -D release
+          apk=$(find release -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" TehnoGid-v2.1.apk
+          gh release create v2.1 TehnoGid-v2.1.apk --target 7ee74f96f51739ad56178af51290b77e216aecb0 --title "ТехноГид v2.1" --notes "Сборка №14: Моё устройство, три китайские темы. Тестирование на телефоне ещё не подтверждено."
