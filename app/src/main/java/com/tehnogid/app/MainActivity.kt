@@ -1,6 +1,9 @@
 package com.tehnogid.app
 
 import android.os.Bundle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.asImageBitmap
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -55,14 +58,18 @@ private val hints = listOf(
     "Название устройства",
     "Задай вопрос",
     "Модель устройства",
-    "Две модели техники"
+    "Две модели техники",
+    "Устройство и проблема",
+    "Модель, цена и задачи"
 )
 
 private val prompts = listOf(
     "Расскажи основные характеристики, плюсы и минусы устройства: ",
     "",
     "Расскажи о полезных и скрытых функциях. Дай пошаговые инструкции для: ",
-    "Сравни эти устройства и объясни, какое лучше выбрать: "
+    "Сравни эти устройства и объясни, какое лучше выбрать: ",
+    "Диагностика техники: уточни симптомы, предложи безопасные обратимые проверки по шагам, предупреди о рисках и когда нужен сервис. Не предлагай опасный ремонт. Устройство и проблема: ",
+    "Оцени покупку по цене, задачам, плюсам, минусам, альтернативам и сроку поддержки. Не выдумывай цены, ссылки или проверенные источники; явно укажи, что требует проверки. Запрос: "
 )
 
 private val examples = listOf(
@@ -84,9 +91,12 @@ private val examples = listOf(
     listOf(
         "HONOR 200 и HONOR 400",
         "iPhone 16 и Samsung Galaxy S25"
-    )
+    ),
+    listOf("Телефон не заряжается", "Ноутбук не включается"),
+    listOf("HONOR 200 за 25000 рублей", "Samsung Galaxy S22 б/у")
 )
 
+private val LocalGlassOpacity = compositionLocalOf { 1f }
 private val LocalStyle = compositionLocalOf { 0 }
 private val styleNames = listOf("Стекло", "Китайские акценты", "Традиционный Китай", "Китайский киберпанк")
 private val themeWallpapers = listOf(0, R.drawable.theme_accents, R.drawable.theme_traditional, R.drawable.theme_cyberpunk)
@@ -119,6 +129,7 @@ private fun Modifier.glass(
     active: Boolean = false
 ): Modifier {
     val style = LocalStyle.current
+    val strength = LocalGlassOpacity.current
     val tint = when(style) { 1 -> Color(0xFFE8C17B); 2 -> Color(0xFFD5A64B); 3 -> Color(0xFFFF514B); else -> Color.White }
     val shape = RoundedCornerShape(if (style >= 2) 12.dp else 30.dp)
     if (style != 0) {
@@ -134,8 +145,8 @@ private fun Modifier.glass(
         }
         return this.clip(shape)
             .background(Brush.verticalGradient(if (active)
-                listOf(highlight, base, highlight.copy(alpha = .8f))
-                else listOf(base.copy(alpha = .96f), base.copy(alpha = .88f))))
+                listOf(highlight.copy(alpha = strength), base.copy(alpha = strength), highlight.copy(alpha = .8f * strength))
+                else listOf(base.copy(alpha = .96f * strength), base.copy(alpha = .88f * strength))))
             .border(if (active) 1.5.dp else 1.dp,
                 Brush.linearGradient(listOf(tint, if (style == 3 && !active) Color(0xFF72D8DC) else tint.copy(alpha = .45f), tint)), shape)
     }
@@ -150,7 +161,7 @@ private fun Modifier.glass(
     return this
         .clip(shape)
         .background(
-            tint.copy(alpha = opacity)
+            tint.copy(alpha = opacity * strength)
         )
         .background(
             Brush.verticalGradient(
@@ -180,7 +191,36 @@ fun TechnoGidApp() {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("appearance", 0) }
     var style by remember { mutableIntStateOf(prefs.getInt("style", 0).coerceIn(0, 3)) }
-    val dark = isSystemInDarkTheme() || style != 0
+    var strength by remember { mutableFloatStateOf(prefs.getFloat("glass", 1f).coerceIn(.35f, 1f)) }
+    var wallpaperVersion by remember { mutableIntStateOf(0) }
+    val wallpaperFile = remember(context) { java.io.File(context.filesDir, "wallpaper.jpg") }
+    val wallpaper by produceState<android.graphics.Bitmap?>(null, wallpaperVersion) {
+        value = withContext(Dispatchers.IO) { android.graphics.BitmapFactory.decodeFile(wallpaperFile.path) }
+    }
+    val wallpaperScope = rememberCoroutineScope()
+    var wallpaperError by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) wallpaperScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                    require(opts.outWidth > 0 && opts.outHeight > 0)
+                    var sample = 1
+                    while (maxOf(opts.outWidth, opts.outHeight) / sample > 2048) sample *= 2
+                    val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                    } ?: error("image")
+                    val temp = java.io.File(context.filesDir, "wallpaper.tmp")
+                    temp.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it)) }
+                    check(temp.renameTo(wallpaperFile))
+                }
+                wallpaperVersion++
+                wallpaperError = ""
+            } catch (e: Exception) { if (e is CancellationException) throw e; wallpaperError = "Не удалось открыть изображение." }
+        }
+    }
+    val dark = isSystemInDarkTheme() || style != 0 || wallpaper != null
 
     val background = if (style == 2) Color(0xFF321917) else if (style == 3) Color(0xFF090F23) else if (dark) {
         Color(0xFF101214)
@@ -220,16 +260,16 @@ fun TechnoGidApp() {
     }
 
     val questions = remember {
-        mutableStateListOf("", "", "", "")
+        mutableStateListOf("", "", "", "", "", "")
     }
 
     val answers = remember {
-        mutableStateListOf("", "", "", "")
+        mutableStateListOf("", "", "", "", "", "")
     }
 
     val loading = remember {
         mutableStateListOf(
-            false, false, false, false
+            false, false, false, false, false, false
         )
     }
 
@@ -311,11 +351,14 @@ fun TechnoGidApp() {
     ) {
         CompositionLocalProvider(
             LocalContentColor provides ink,
-            LocalStyle provides style
+            LocalStyle provides style,
+            LocalGlassOpacity provides strength
         ) {
             BoxWithConstraints(Modifier.fillMaxSize().background(background)) {
-                if (style != 0) {
-                    ThemeWallpaper(style, Modifier.matchParentSize())
+                if (style != 0 || wallpaper != null) {
+                    val image = wallpaper
+                    if (image != null) Image(image.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                    else ThemeWallpaper(style, Modifier.matchParentSize())
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = .20f),
                         .30f to Color.Black.copy(alpha = .25f),
@@ -350,10 +393,13 @@ fun TechnoGidApp() {
                     Spacer(Modifier.height(headerGap))
                 }
                 key(tab) {
+                    val appear = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) { appear.animateTo(1f, tween(180)) }
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .graphicsLayer { alpha = appear.value }
                             .verticalScroll(
                                 rememberScrollState()
                             ),
@@ -366,7 +412,9 @@ fun TechnoGidApp() {
                                 0 -> if (style == 0) "Поиск техники" else "Найди любую технику"
                                 1 -> "ИИ-помощник"
                                 2 -> "Фишки и секреты"
-                                else -> "Сравнение"
+                                3 -> "Сравнение"
+                                4 -> "Помоги мне"
+                                else -> "Стоит ли покупать?"
                             },
                             fontSize = if (style == 0) 23.sp else 28.sp,
                             modifier = Modifier.fillMaxWidth(),
@@ -375,6 +423,10 @@ fun TechnoGidApp() {
                         )
 
                         if (tab == 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                TextButton(onClick = { tab = 4 }) { Text("Помоги мне") }
+                                TextButton(onClick = { tab = 5 }) { Text("Стоит ли покупать?") }
+                            }
                             var showDevice by remember { mutableStateOf(false) }
                             TextButton(onClick = { showDevice = true }) { Text("Моё устройство") }
                             if (showDevice) {
@@ -508,6 +560,11 @@ fun TechnoGidApp() {
                             )
                         }
 
+                        if (tab == 5) {
+                            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                            TextButton(onClick = { uriHandler.openUri("https://www.google.com/search?q=" + java.net.URLEncoder.encode(questions[tab] + " official specifications independent review", "UTF-8")) }, enabled = questions[tab].isNotBlank()) { Text("Проверить характеристики и обзоры") }
+                            Text("Оценка ИИ не заменяет проверку актуальных цен и источников.", fontSize = 12.sp)
+                        }
                         if (answers[tab].isNotEmpty()) {
 
                             Column(
@@ -583,7 +640,7 @@ fun TechnoGidApp() {
                     val cell = maxWidth / 4
 
                     val position by animateDpAsState(
-                        targetValue = cell * tab,
+                        targetValue = cell * (if (tab >= 4) 0 else tab),
                         animationSpec = spring(
                             dampingRatio = 0.8f,
                             stiffness = 400f
@@ -618,7 +675,7 @@ fun TechnoGidApp() {
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    val iconColor = if (index == tab) accent else ink
+                                    val iconColor = if (index == tab || (index == 0 && tab >= 4)) accent else ink
                                     if (style != 0) {
                                         if (index == 0) SearchGlyph(iconColor)
                                         else Text(listOf("", "▣", "ϟ", "⚖")[index], color = iconColor, fontSize = 24.sp, lineHeight = 24.sp)
@@ -656,6 +713,12 @@ fun TechnoGidApp() {
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text("Оформление", fontWeight = FontWeight.Bold)
+                        Text("Прозрачность стекла: " + ((1f - strength) * 100).toInt() + "%")
+                        Slider(value = strength, onValueChange = { strength = it }, valueRange = .35f..1f,
+                            onValueChangeFinished = { prefs.edit().putFloat("glass", strength).apply() })
+                        TextButton(onClick = { picker.launch("image/*") }) { Text("Обои из галереи") }
+                        TextButton(onClick = { wallpaperFile.delete(); wallpaperVersion++; wallpaperError = "" }) { Text("Вернуть фон темы") }
+                        if (wallpaperError.isNotEmpty()) Text(wallpaperError)
                         styleNames.forEachIndexed { index, name ->
                             Row(Modifier.fillMaxWidth().clickable { style = index; prefs.edit().putInt("style", index).apply() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = style == index, onClick = { style = index; prefs.edit().putInt("style", index).apply() })
