@@ -374,6 +374,44 @@ fun TechnoGidApp() {
                             fontWeight = FontWeight.SemiBold
                         )
 
+                        if (tab == 0) {
+                            var showDevice by remember { mutableStateOf(false) }
+                            TextButton(onClick = { showDevice = true }) { Text("Моё устройство") }
+                            if (showDevice) {
+                                val model = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                                val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                                val memory = android.app.ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+                                val storage = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+                                val battery = context.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
+                                val charge = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                fun gib(bytes: Long) = String.format(java.util.Locale.getDefault(), "%.1f ГиБ", bytes / 1073741824.0)
+                                AlertDialog(
+                                    onDismissRequest = { showDevice = false },
+                                    title = { Text("Моё устройство") },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(model)
+                                            Text("Android " + android.os.Build.VERSION.RELEASE)
+                                            Text("Оперативная память: " + gib(memory.totalMem))
+                                            Text("Доступно ОЗУ: " + gib(memory.availMem))
+                                            Text("Раздел данных: " + gib(storage.totalBytes))
+                                            Text("Свободно: " + gib(storage.availableBytes))
+                                            Text("Заряд: " + if (charge in 0..100) "$charge%" else "нет данных")
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            showDevice = false
+                                            questions[0] = model + " — инструкция по использованию"
+                                            answers[0] = ""
+                                            send(0)
+                                        }, enabled = !loading[0]) { Text("Найти инструкцию") }
+                                    },
+                                    dismissButton = { TextButton(onClick = { showDevice = false }) { Text("Закрыть") } }
+                                )
+                            }
+                        }
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
