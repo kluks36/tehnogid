@@ -19,6 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -85,6 +89,29 @@ private val examples = listOf(
 
 private val LocalStyle = compositionLocalOf { 0 }
 private val styleNames = listOf("Стекло", "Китайские акценты", "Традиционный Китай", "Китайский киберпанк")
+private val themeWallpapers = listOf(0, R.drawable.theme_accents, R.drawable.theme_traditional, R.drawable.theme_cyberpunk)
+
+@Composable
+private fun ThemeWallpaper(style: Int, modifier: Modifier = Modifier) {
+    if (style == 0) return
+    Image(
+        painter = painterResource(themeWallpapers[style]),
+        contentDescription = null,
+        modifier = modifier,
+        contentScale = ContentScale.Crop
+    )
+}
+
+@Composable
+private fun SearchGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val w = size.width
+        drawCircle(color, w * .30f, Offset(w * .40f, w * .40f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+        drawLine(color, Offset(w * .63f, w * .63f),
+            Offset(w * .90f, w * .90f), 2.dp.toPx(), StrokeCap.Round)
+    }
+}
 
 @Composable
 private fun Modifier.glass(
@@ -93,7 +120,25 @@ private fun Modifier.glass(
 ): Modifier {
     val style = LocalStyle.current
     val tint = when(style) { 1 -> Color(0xFFE8C17B); 2 -> Color(0xFFD5A64B); 3 -> Color(0xFFFF514B); else -> Color.White }
-    val shape = RoundedCornerShape(if (style == 3) 14.dp else 30.dp)
+    val shape = RoundedCornerShape(if (style >= 2) 12.dp else 30.dp)
+    if (style != 0) {
+        val base = when (style) {
+            1 -> Color(0xFF202226)
+            2 -> Color(0xFF340807)
+            else -> Color(0xFF121925)
+        }
+        val highlight = when (style) {
+            1 -> Color(0xFF574932)
+            2 -> Color(0xFFAF1F14)
+            else -> Color(0xFF9D1825)
+        }
+        return this.clip(shape)
+            .background(Brush.verticalGradient(if (active)
+                listOf(highlight, base, highlight.copy(alpha = .8f))
+                else listOf(base.copy(alpha = .96f), base.copy(alpha = .88f))))
+            .border(if (active) 1.5.dp else 1.dp,
+                Brush.linearGradient(listOf(tint, if (style == 3 && !active) Color(0xFF72D8DC) else tint.copy(alpha = .45f), tint)), shape)
+    }
 
     val opacity = when {
         dark && active -> 0.22f
@@ -268,55 +313,41 @@ fun TechnoGidApp() {
             LocalContentColor provides ink,
             LocalStyle provides style
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(if (style == 0) Brush.verticalGradient(listOf(background, background)) else Brush.verticalGradient(when(style) { 1 -> listOf(Color(0xFF111316), Color(0xFF292B30), Color(0xFF101114)); 2 -> listOf(Color(0xFF180505), Color(0xFF500D0A), Color(0xFF160505)); else -> listOf(Color(0xFF080F1C), Color(0xFF25202D), Color(0xFF080F1C)) }))
-                    .safeDrawingPadding()
-                    .imePadding()
-                    .padding(horizontal = 16.dp)
-            ) {
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 14.dp),
-                    verticalAlignment =
-                        Alignment.CenterVertically
-                ) {
-
-                    Text(
-                        "ТехноГид",
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    TextButton(
-                        onClick = {
-                            resumeTab = -1
-                            settings = true
-                        }
-                    ) {
-                        Text("Настройки")
-                    }
-                }
-
+            BoxWithConstraints(Modifier.fillMaxSize().background(background)) {
                 if (style != 0) {
-                    Canvas(Modifier.fillMaxWidth().height(if (style == 1) 32.dp else 78.dp)) {
-                        val w = size.width; val h = size.height
-                        if (style == 3) {
-                            for (i in 0..12) {
-                                val x = i * w / 13f; val top = h * (0.12f + (i % 4) * 0.12f)
-                                drawRect(accent.copy(alpha = 0.15f), Offset(x, top), androidx.compose.ui.geometry.Size(w / 18f, h - top))
-                                drawLine(Color(0xFFFF4BCB), Offset(x, top), Offset(x + w / 18f, top), 2.dp.toPx())
-                            }
-                        }
-                        val roof = Path().apply { moveTo(w * .12f, h * .72f); quadraticBezierTo(w * .30f, h * .78f, w * .50f, h * .22f); quadraticBezierTo(w * .70f, h * .78f, w * .88f, h * .72f) }
-                        drawPath(roof, accent, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
-                        drawLine(accent, Offset(w * .25f, h * .82f), Offset(w * .75f, h * .82f), 2.dp.toPx())
-                        if (style != 3) for (x in listOf(w * .18f, w * .82f)) drawCircle(Color(0xFFE34D42), h * .10f, Offset(x, h * .90f))
+                    ThemeWallpaper(style, Modifier.matchParentSize())
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = .20f),
+                        .30f to Color.Black.copy(alpha = .25f),
+                        .55f to Color.Black.copy(alpha = .12f),
+                        1f to Color.Black.copy(alpha = .52f)
+                    )))
+                }
+                val headerTop = if (style == 0) 0.dp else (maxHeight * .11f).coerceIn(24.dp, 100.dp)
+                val headerGap = if (style == 0) 0.dp else (maxHeight * .075f).coerceIn(10.dp, 58.dp)
+                Column(
+                    Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)
+                ) {
+                if (style == 0) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("ТехноГид", fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { resumeTab = -1; settings = true }) { Text("Настройки") }
                     }
+                } else {
+                    Spacer(Modifier.height(headerTop))
+                    Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
+                        Text("ТехноГид", fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                            color = if (style == 2) accent else ink,
+                            fontFamily = if (style == 2) androidx.compose.ui.text.font.FontFamily.Serif else androidx.compose.ui.text.font.FontFamily.Default,
+                            modifier = Modifier.padding(horizontal = 48.dp).then(if (style >= 2) Modifier.glass(dark).padding(horizontal = 12.dp, vertical = 7.dp) else Modifier),
+                            maxLines = 1)
+                        Box(Modifier.align(Alignment.CenterEnd).size(44.dp).glass(dark)
+                            .semantics { contentDescription = "Настройки" }.clickable { resumeTab = -1; settings = true },
+                            contentAlignment = Alignment.Center) {
+                            Text("⚙", fontSize = 26.sp, color = accent)
+                        }
+                    }
+                    Spacer(Modifier.height(headerGap))
                 }
                 key(tab) {
                     Column(
@@ -347,11 +378,12 @@ fun TechnoGidApp() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glass(dark)
-                                .padding(7.dp),
+                                .padding(horizontal = 10.dp, vertical = if (style == 0) 7.dp else 16.dp),
                             verticalAlignment =
                                 Alignment.CenterVertically
                         ) {
 
+                            if (style != 0) SearchGlyph(ink.copy(alpha = .85f))
                             BasicTextField(
                                 value = questions[tab],
                                 onValueChange = {
@@ -373,7 +405,7 @@ fun TechnoGidApp() {
                                     Box {
                                         if (questions[tab].isBlank()) {
                                             Text(
-                                                hints[tab],
+                                                if (style != 0 && tab == 0) "Название техники" else hints[tab],
                                                 color = ink.copy(
                                                     alpha = 0.6f
                                                 )
@@ -389,7 +421,7 @@ fun TechnoGidApp() {
                                 questions[tab].isNotBlank() &&
                                 !loading[tab]
 
-                            Box(
+                            if (style == 0) Box(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .glass(dark, ready)
@@ -419,7 +451,8 @@ fun TechnoGidApp() {
 
                         if (style != 0) {
                             Box(Modifier.fillMaxWidth().height(52.dp).glass(dark, true).clickable(enabled = questions[tab].isNotBlank() && !loading[tab]) { send(tab) }, contentAlignment = Alignment.Center) {
-                                Text(if (tab == 0) "Найти технику  →" else "Отправить  →", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                if (loading[tab]) CircularProgressIndicator(Modifier.size(24.dp), color = ink, strokeWidth = 2.dp)
+                                else Text(if (tab == 0) "Найти технику  →" else "Отправить  →", color = if (style == 3) ink else accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -524,7 +557,7 @@ fun TechnoGidApp() {
                         modifier = Modifier
                             .offset(x = position)
                             .width(cell)
-                            .height(52.dp)
+                            .height(if (style == 0) 52.dp else 62.dp)
                             .glass(dark, true)
                     )
 
@@ -536,7 +569,7 @@ fun TechnoGidApp() {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(52.dp)
+                                    .height(if (style == 0) 52.dp else 62.dp)
                                     .clip(
                                         RoundedCornerShape(28.dp)
                                     )
@@ -546,23 +579,25 @@ fun TechnoGidApp() {
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    name,
-                                    fontSize = 13.sp,
-                                    color = if (index == tab) {
-                                        accent
-                                    } else {
-                                        ink
-                                    },
-                                    fontWeight = if (index == tab) {
-                                        FontWeight.Bold
-                                    } else {
-                                        FontWeight.Normal
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    val iconColor = if (index == tab) accent else ink
+                                    if (style != 0) {
+                                        if (index == 0) SearchGlyph(iconColor)
+                                        else Text(listOf("", "▣", "ϟ", "⚖")[index], color = iconColor, fontSize = 24.sp, lineHeight = 24.sp)
                                     }
-                                )
+                                    Text(if (style != 0 && index == 3) "Сравнение" else name,
+                                        fontSize = if (style == 0) 13.sp else 11.sp,
+                                        maxLines = 1, color = iconColor,
+                                        fontWeight = if (index == tab) FontWeight.Bold else FontWeight.Normal)
+                                    if (style != 0 && index == tab) {
+                                        Spacer(Modifier.height(3.dp))
+                                        Box(Modifier.width(30.dp).height(2.dp).background(accent, RoundedCornerShape(2.dp)))
+                                    }
+                                }
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -587,7 +622,8 @@ fun TechnoGidApp() {
                             Row(Modifier.fillMaxWidth().clickable { style = index; prefs.edit().putInt("style", index).apply() }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = style == index, onClick = { style = index; prefs.edit().putInt("style", index).apply() })
                                 Text(name, Modifier.weight(1f))
-                                Box(Modifier.size(32.dp, 22.dp).background(listOf(Color(0xFFBFCFE1), Color(0xFFBD5144), Color(0xFFD5A64B), Color(0xFF26E6F2))[index], RoundedCornerShape(6.dp)))
+                                if (index == 0) Box(Modifier.size(36.dp, 46.dp).background(Color(0xFFBFCFE1), RoundedCornerShape(6.dp)))
+                                else ThemeWallpaper(index, Modifier.size(36.dp, 46.dp).clip(RoundedCornerShape(6.dp)))
                             }
                         }
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
